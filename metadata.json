@@ -1,0 +1,6 @@
+{
+  "name": "GeoSolve CE3404 — Unit 1 Soil Mechanics Numericals",
+  "description": "Interactive offline-ready solver for Anna University CE3404 / CE25402 Soil Mechanics Unit 1 numerical problems with live 3-phase diagrams, flowcharts, and step-by-step calculations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
