@@ -42,12 +42,31 @@ export type SymbolColorKey =
   | 'D'
   | 'Cu';
 
+export type SyllabusTopicId =
+  | 'phase-relations'
+  | 'consistency-limits'
+  | 'grain-size-classification'
+  | 'compaction';
+
+export interface SyllabusTopicMeta {
+  id: SyllabusTopicId;
+  order: number;
+  heading: string;
+  shortHeading: string;
+  subtitle: string;
+  accentDot: string;
+  headerBg: string;
+  headerText: string;
+  borderColor: string;
+}
+
 export interface ProblemMeta {
   id: ProblemId;
   part: PartId;
   qNo: string;
   shortLabel: string;
   topic: string;
+  syllabusTopicId: SyllabusTopicId;
   marks: string;
 }
 

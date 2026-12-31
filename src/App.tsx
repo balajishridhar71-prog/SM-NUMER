@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ChevronRight, Lock, Printer, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import type { PartId, ProblemId, ProblemParamsMap } from './types/soil';
 import { STEP_THEME_STYLES } from './types/soil';
-import { DEFAULT_PROBLEM_PARAMS, PROBLEM_CATALOG } from './utils/problemCatalog';
+import { DEFAULT_PROBLEM_PARAMS, PROBLEM_CATALOG, SYLLABUS_TOPICS } from './utils/problemCatalog';
 import { solveUnit1Problem } from './utils/solversPartC';
 import { FlowchartRoadmap } from './components/FlowchartRoadmap';
 import { GeoToonMascot } from './components/GeoToonMascot';
@@ -17,15 +17,18 @@ import { StepCard } from './components/StepCard';
 import { CustomInputsPanel } from './components/CustomInputsPanel';
 import { BottomControlBar } from './components/BottomControlBar';
 
-const PART_TABS: { id: PartId; label: string; count: number; marks: string }[] = [
-  { id: 'A', label: 'Part A', count: 5, marks: '2 Marks' },
-  { id: 'B', label: 'Part B', count: 10, marks: '13 Marks' },
-  { id: 'C', label: 'Part C', count: 4, marks: '15 Marks' },
+type PartFilter = 'ALL' | PartId;
+
+const PART_TABS: { id: PartFilter; label: string; shortLabel: string; count: number; marks: string }[] = [
+  { id: 'ALL', label: 'All Parts', shortLabel: 'All', count: 19, marks: 'All' },
+  { id: 'A', label: 'Part A', shortLabel: 'A', count: 5, marks: '2 Marks' },
+  { id: 'B', label: 'Part B', shortLabel: 'B', count: 10, marks: '13 Marks' },
+  { id: 'C', label: 'Part C', shortLabel: 'C', count: 4, marks: '15 Marks' },
 ];
 
 export default function App() {
   const [activeProblemId, setActiveProblemId] = useState<ProblemId>('A-Q3');
-  const [activePartFilter, setActivePartFilter] = useState<PartId>('A');
+  const [activePartFilter, setActivePartFilter] = useState<PartFilter>('ALL');
   const [paramsById, setParamsById] = useState<Record<ProblemId, ProblemParamsMap>>(() => {
     const copy = {} as Record<ProblemId, ProblemParamsMap>;
     for (const k of Object.keys(DEFAULT_PROBLEM_PARAMS) as ProblemId[]) {
@@ -43,9 +46,19 @@ export default function App() {
 
   const currentIndex = PROBLEM_CATALOG.findIndex((p) => p.id === activeProblemId);
   const filteredProblems = useMemo(
-    () => PROBLEM_CATALOG.filter((p) => p.part === activePartFilter),
+    () =>
+      activePartFilter === 'ALL'
+        ? PROBLEM_CATALOG
+        : PROBLEM_CATALOG.filter((p) => p.part === activePartFilter),
     [activePartFilter]
   );
+
+  const groupedBySyllabus = useMemo(() => {
+    return SYLLABUS_TOPICS.map((topic) => ({
+      topic,
+      items: filteredProblems.filter((p) => p.syllabusTopicId === topic.id),
+    })).filter((g) => g.items.length > 0);
+  }, [filteredProblems]);
 
   const solved = useMemo(
     () => solveUnit1Problem(activeProblemId, paramsById[activeProblemId], gammaW),
@@ -60,6 +73,11 @@ export default function App() {
     const current = paramsById[activeProblemId];
     return Object.keys(defaults).some((k) => Math.abs((current[k] ?? 0) - defaults[k]) > 1e-6);
   }, [activeProblemId, paramsById]);
+
+  const activeSyllabusTopic = useMemo(
+    () => SYLLABUS_TOPICS.find((t) => t.id === solved.meta.syllabusTopicId) ?? SYLLABUS_TOPICS[0],
+    [solved.meta.syllabusTopicId]
+  );
 
   const triggerHighlight = (sectionId: string, nodeId?: string) => {
     if (nodeId) setActiveNodeId(nodeId);
@@ -78,7 +96,7 @@ export default function App() {
   const selectProblem = (id: ProblemId) => {
     setActiveProblemId(id);
     const meta = PROBLEM_CATALOG.find((m) => m.id === id);
-    if (meta && meta.part !== activePartFilter) {
+    if (meta && activePartFilter !== 'ALL' && meta.part !== activePartFilter) {
       setActivePartFilter(meta.part);
     }
     setActiveNodeId(null);
@@ -86,14 +104,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSelectPartTab = (part: PartId) => {
+  const handleSelectPartTab = (part: PartFilter) => {
     setActivePartFilter(part);
-    const firstInPart = PROBLEM_CATALOG.find((p) => p.part === part);
-    if (firstInPart && solved.meta.part !== part) {
-      setActiveProblemId(firstInPart.id);
-      setActiveNodeId(null);
-      setHighlightedSectionId(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (part !== 'ALL') {
+      const firstInPart = PROBLEM_CATALOG.find((p) => p.part === part);
+      if (firstInPart && solved.meta.part !== part) {
+        setActiveProblemId(firstInPart.id);
+        setActiveNodeId(null);
+        setHighlightedSectionId(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
   };
 
@@ -197,81 +217,112 @@ export default function App() {
 
       {/* Main Layout: Sidebar on XL desktop + Main vertical sequence */}
       <div id="top" className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-5 sm:pt-6">
-        {/* Horizontal Problem Selector Strip (mobile / tablet / laptop below xl) */}
-        <div className="xl:hidden mb-4 bg-white border border-slate-200 rounded-xl p-2.5 no-print">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {filteredProblems.map((item) => {
-              const active = item.id === activeProblemId;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectProblem(item.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
-                    active
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {item.shortLabel} · {item.topic}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Desktop Sidebar: All 19 Numericals grouped by Part filter */}
-          <aside className="hidden xl:block xl:col-span-3 sticky top-20 no-print">
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-900 font-display">
-                  Unit 1 Question Bank (19)
-                </span>
-                <span className="text-[11px] font-mono text-slate-500">
-                  {currentIndex + 1}/19
-                </span>
+        {/* Horizontal Problem Selector Grouped by Syllabus Topic (mobile / tablet / laptop below xl) */}
+        <div className="xl:hidden mb-4 bg-white border border-slate-200 rounded-xl p-3 space-y-2.5 no-print">
+          {groupedBySyllabus.map(({ topic, items }) => (
+            <div key={topic.id} className="space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
+                <span className={`w-2 h-2 rounded-xs ${topic.accentDot} shrink-0`} aria-hidden="true" />
+                <span className="truncate">{topic.heading}</span>
+                <span className="text-[10.5px] font-mono text-slate-400 shrink-0">({items.length})</span>
               </div>
-
-              <div className="grid grid-cols-3 gap-1 p-2 bg-slate-50 border-b border-slate-100">
-                {PART_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectPartTab(tab.id)}
-                    className={`py-1.5 px-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
-                      activePartFilter === tab.id
-                        ? 'bg-white text-blue-700 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tab.id} ({tab.count})
-                  </button>
-                ))}
-              </div>
-
-              <div className="divide-y divide-slate-100 max-h-[calc(100vh-14rem)] overflow-y-auto">
-                {filteredProblems.map((item) => {
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {items.map((item) => {
                   const active = item.id === activeProblemId;
                   return (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => selectProblem(item.id)}
-                      className={`w-full text-left px-4 py-2.5 transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                        active ? 'bg-blue-50 text-blue-900' : 'hover:bg-slate-50 text-slate-700'
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border cursor-pointer ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className={`text-xs font-bold font-mono ${active ? 'text-blue-700' : 'text-slate-900'}`}>
-                          {item.shortLabel}
-                        </div>
-                        <div className="text-xs text-slate-600 truncate mt-0.5">{item.topic}</div>
-                      </div>
-                      <span className="text-[10.5px] text-slate-400 shrink-0">{item.marks}</span>
+                      {item.shortLabel} · {item.topic}
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* Desktop Sidebar: All 3 Parts Classified Under Syllabus Topic Headings */}
+          <aside className="hidden xl:block xl:col-span-3 sticky top-20 no-print">
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-900 font-display">
+                  Unit 1 Syllabus Index
+                </span>
+                <span className="text-[11px] font-mono text-slate-500">
+                  {currentIndex + 1}/19
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1 p-1.5 bg-slate-50 border-b border-slate-100">
+                {PART_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleSelectPartTab(tab.id)}
+                    className={`py-1.5 px-0.5 text-[10.5px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      activePartFilter === tab.id
+                        ? 'bg-white text-blue-700 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.shortLabel} ({tab.count})
+                  </button>
+                ))}
+              </div>
+
+              <div className="max-h-[calc(100vh-14rem)] overflow-y-auto divide-y divide-slate-200">
+                {groupedBySyllabus.map(({ topic, items }) => (
+                  <div key={topic.id}>
+                    <div
+                      className={`sticky top-0 z-10 px-3.5 py-2 border-b ${topic.borderColor} ${topic.headerBg} flex items-start justify-between gap-2`}
+                    >
+                      <div className="min-w-0">
+                        <div className={`text-[11px] font-bold leading-snug ${topic.headerText} flex items-start gap-1.5`}>
+                          <span className={`w-2 h-2 mt-1 rounded-xs ${topic.accentDot} shrink-0`} aria-hidden="true" />
+                          <span>{topic.heading}</span>
+                        </div>
+                      </div>
+                      <span className={`text-[10.5px] font-mono font-semibold ${topic.headerText} shrink-0 mt-0.5`}>
+                        {items.length}
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-slate-100">
+                      {items.map((item) => {
+                        const active = item.id === activeProblemId;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => selectProblem(item.id)}
+                            className={`w-full text-left px-4 py-2.5 transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                              active ? 'bg-blue-50/90 text-blue-950' : 'hover:bg-slate-50 text-slate-700'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className={`text-xs font-bold font-mono flex items-center gap-1.5 ${active ? 'text-blue-700' : 'text-slate-900'}`}>
+                                <span>{item.shortLabel}</span>
+                                <span className="text-[10px] font-sans font-medium text-slate-400">
+                                  · {item.marks}
+                                </span>
+                              </div>
+                              <div className="text-xs text-slate-600 truncate mt-0.5">{item.topic}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </aside>
@@ -281,7 +332,7 @@ export default function App() {
             {/* Print-only header */}
             <div className="hidden print-only border-b-2 border-slate-900 pb-3 mb-4">
               <div className="text-xs text-slate-600">
-                Anna University · CE3404 / CE25402 Soil Mechanics · Unit 1 Question Bank · γw = {gammaW} kN/m³
+                Anna University · CE3404 / CE25402 Soil Mechanics · Unit 1 · {activeSyllabusTopic.heading} · γw = {gammaW} kN/m³
               </div>
               <h1 className="text-xl font-bold text-slate-900 font-display mt-0.5">
                 {solved.meta.shortLabel}: {solved.title}
@@ -293,13 +344,14 @@ export default function App() {
               <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                 <div className="min-w-0 max-w-3xl">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span>Unit 1 Question Bank</span>
+                    <span className={`inline-flex items-center gap-1.5 font-semibold ${activeSyllabusTopic.headerText}`}>
+                      <span className={`w-2 h-2 rounded-xs ${activeSyllabusTopic.accentDot}`} aria-hidden="true" />
+                      {activeSyllabusTopic.heading}
+                    </span>
                     <span aria-hidden="true">·</span>
                     <span className="font-semibold text-slate-700">Part {solved.meta.part} – {solved.meta.qNo}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-semibold text-slate-700">{solved.meta.marks}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{solved.meta.topic}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono text-indigo-700 font-semibold">γw = {gammaW} kN/m³</span>
                     {solved.extraBadge && (
