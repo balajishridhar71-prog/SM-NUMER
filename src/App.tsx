@@ -5,7 +5,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { ChevronRight, Lock, Printer, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import type { FlowchartNode, PartId, ProblemId, ProblemParamsMap } from './types/soil';
+import type { PartId, ProblemId, ProblemParamsMap } from './types/soil';
 import { STEP_THEME_STYLES } from './types/soil';
 import { DEFAULT_PROBLEM_PARAMS, PROBLEM_CATALOG } from './utils/problemCatalog';
 import { solveUnit1Problem } from './utils/solversPartC';
@@ -33,8 +33,8 @@ export default function App() {
     }
     return copy;
   });
-  const [gammaW, setGammaW] = useState<9.81 | 10>(9.81);
-  const [showCustom, setShowCustom] = useState(false);
+  const [gammaW, setGammaW] = useState<number>(9.81);
+  const [showCustom, setShowCustom] = useState(true);
   const [showToonTips, setShowToonTips] = useState(true);
   const [revealedCountById, setRevealedCountById] = useState<Partial<Record<ProblemId, number>>>({});
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
@@ -97,13 +97,13 @@ export default function App() {
     }
   };
 
-  const handleSelectFlowNode = (node: FlowchartNode) => {
-    if (node.stepIndex !== undefined && node.stepIndex > revealedSteps) {
-      setRevealedCountById((prev) => ({ ...prev, [activeProblemId]: node.stepIndex! }));
-      window.setTimeout(() => triggerHighlight(node.targetSectionId, node.id), 60);
+  const handleSelectFlowTarget = (targetSectionId: string, nodeId: string, stepIndex?: number) => {
+    if (stepIndex !== undefined && stepIndex > revealedSteps) {
+      setRevealedCountById((prev) => ({ ...prev, [activeProblemId]: stepIndex }));
+      window.setTimeout(() => triggerHighlight(targetSectionId, nodeId), 60);
       return;
     }
-    triggerHighlight(node.targetSectionId, node.id);
+    triggerHighlight(targetSectionId, nodeId);
   };
 
   const handleRevealNextStep = () => {
@@ -336,28 +336,32 @@ export default function App() {
                     }`}
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" />
-                    {showCustom ? 'Hide Custom Values' : 'Custom Values'}
+                    {showCustom ? 'Hide Parameters' : 'Edit All Parameters'}
                   </button>
                 </div>
               </div>
-
-              {showCustom && (
-                <CustomInputsPanel
-                  fields={solved.customFields}
-                  values={paramsById[activeProblemId]}
-                  onChangeField={handleChangeField}
-                  onReset={handleResetParams}
-                />
-              )}
             </section>
 
-            {/* 1. Heading Flowchart */}
+            {/* 1. VERY STARTING: Pure Steps & Formulas Only Flowchart (Zero Calculations) */}
             <FlowchartRoadmap
-              nodes={solved.flowchartNodes}
-              revealedSteps={revealedSteps}
+              givenData={solved.givenData}
+              steps={solved.steps}
+              finalOutputLabels={solved.finalSummary.map((item) => item.label)}
               activeNodeId={activeNodeId}
-              onSelectNode={handleSelectFlowNode}
+              onSelectTarget={handleSelectFlowTarget}
             />
+
+            {/* 2. Live All-Parameter Controls (Open by default!) */}
+            {showCustom && (
+              <CustomInputsPanel
+                fields={solved.customFields}
+                values={paramsById[activeProblemId]}
+                gammaW={gammaW}
+                onChangeField={handleChangeField}
+                onChangeGammaW={setGammaW}
+                onReset={handleResetParams}
+              />
+            )}
 
             {/* 2 & 3. Problem-Matched Visual Diagram + Geo-Toon Guide */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -528,7 +532,7 @@ export default function App() {
         showToonTips={showToonTips}
         onToggleToonTips={() => setShowToonTips((v) => !v)}
         gammaW={gammaW}
-        onToggleGammaW={() => setGammaW((w) => (w === 9.81 ? 10 : 9.81))}
+        onToggleGammaW={() => setGammaW((w) => (Math.abs(w - 9.81) < 0.001 ? 10 : 9.81))}
         onPrint={handlePrint}
       />
     </div>

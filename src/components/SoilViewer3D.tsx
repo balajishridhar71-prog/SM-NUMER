@@ -73,8 +73,26 @@ function getSceneMeta(diagram: DiagramData): { title: string; subtitle: string; 
           { label: 'Wire Mesh', swatchClass: 'bg-stone-500' },
         ],
       };
-    default:
-      return { title: '3D Engineering Model', subtitle: '', legend: [] };
+    case 'plasticity':
+      return {
+        title: diagram.consistencyBar ? '3D IS 1498 Chart & Atterberg Bar' : '3D IS 1498 Plasticity Chart',
+        subtitle: diagram.points.map((p) => `${p.label}: ${p.symbol}`).join(' · '),
+        legend: [
+          { label: 'A-Line', swatchClass: 'bg-red-600' },
+          { label: 'Soil Point', swatchClass: 'bg-violet-600' },
+          ...(diagram.consistencyBar ? [{ label: 'Plastic Range', swatchClass: 'bg-violet-300' }] : []),
+        ],
+      };
+    case 'coarse-class':
+      return {
+        title: '3D Particle Fractions & Checks',
+        subtitle: `${diagram.classification} · Cu = ${diagram.cu} · Cc = ${diagram.cc}`,
+        legend: [
+          { label: 'Gravel', swatchClass: 'bg-amber-800' },
+          { label: 'Sand', swatchClass: 'bg-sky-600' },
+          { label: 'Fines', swatchClass: 'bg-orange-500' },
+        ],
+      };
   }
 }
 
@@ -97,6 +115,8 @@ function detectSoftwareWebGL(): { supported: boolean; isSoftware: boolean } {
   }
 }
 
+type CamPreset = 'iso' | 'front' | 'top';
+
 interface SoilViewer3DProps {
   diagram: DiagramData;
   onWebGLUnavailable?: () => void;
@@ -107,12 +127,14 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
   const [explodePct, setExplodePct] = useState(0);
   const [useCompareB, setUseCompareB] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(true);
+  const [activePreset, setActivePreset] = useState<CamPreset>('iso');
   const [contextLost, setContextLost] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
 
   const explodeRef = useRef(0);
   const compareBRef = useRef(false);
   const lastKindRef = useRef<DiagramData['kind'] | null>(null);
+  const camGoalRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
 
   const handleRef = useRef<SceneHandle | null>(null);
   const engineRef = useRef<{
@@ -128,7 +150,6 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
   const meta = useMemo(() => getSceneMeta(diagram), [diagram]);
   const compareState = diagram.kind === 'phase' ? diagram.compareState : undefined;
 
-  // Reset compare toggle when switching to a diagram without compareState
   useEffect(() => {
     if (!compareState) {
       setUseCompareB(false);
@@ -136,7 +157,6 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
     }
   }, [compareState]);
 
-  // Keep refs synced and kick render loop on state changes
   useEffect(() => {
     explodeRef.current = explodePct / 100;
     engineRef.current?.requestRender();
@@ -189,9 +209,9 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#f1f5f9');
-    scene.fog = new THREE.Fog('#f1f5f9', 14, 34);
+    scene.fog = new THREE.Fog('#f1f5f9', 16, 40);
 
-    // Procedural RoomEnvironment IBL on every device
+    // Zero-dependency studio environment reflections on every device
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envRT = pmrem.fromScene(roomEnv, 0.04);
@@ -199,34 +219,38 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
     roomEnv.dispose();
     pmrem.dispose();
 
-    // 3-point laboratory lighting
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.9);
+    // 3-point warm/cool laboratory lighting
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.92);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff7ed, 2.0);
+    const key = new THREE.DirectionalLight(0xfff7ed, 2.05);
     key.position.set(6, 9, 7);
     if (!isSoftwareGl) {
       key.castShadow = true;
       key.shadow.mapSize.set(1024, 1024);
       key.shadow.camera.near = 1;
-      key.shadow.camera.far = 26;
-      key.shadow.camera.left = -6;
-      key.shadow.camera.right = 6;
-      key.shadow.camera.top = 6;
-      key.shadow.camera.bottom = -6;
+      key.shadow.camera.far = 28;
+      key.shadow.camera.left = -7;
+      key.shadow.camera.right = 7;
+      key.shadow.camera.top = 7;
+      key.shadow.camera.bottom = -7;
       key.shadow.bias = -0.0005;
       key.shadow.normalBias = 0.02;
     }
     scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xe0f2fe, 0.8);
+    const rim = new THREE.DirectionalLight(0xe0f2fe, 0.85);
     rim.position.set(-6, 4.5, -5);
     scene.add(rim);
 
-    const initW = Math.max(container.clientWidth, 320);
-    const initH = Math.max(container.clientHeight, 300);
-    const camera = new THREE.PerspectiveCamera(38, initW / initH, 0.1, 60);
-    camera.position.set(3.9, 2.9, 4.4);
+    const getSize = () => ({
+      w: Math.max(container.clientWidth, 240),
+      h: Math.max(container.clientHeight, 240),
+    });
+
+    const { w: initW, h: initH } = getSize();
+    const camera = new THREE.PerspectiveCamera(38, initW / initH, 0.1, 70);
+    camera.position.set(4.3, 2.85, 5.2);
     renderer.setSize(initW, initH, false);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -234,54 +258,116 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
     controls.dampingFactor = 0.08;
     controls.enablePan = true;
     controls.minDistance = 2.0;
-    controls.maxDistance = 14.0;
-    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    controls.maxDistance = 16.0;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
-    let rafId: number | null = null;
-    let softwareTimerId: number | null = null;
+    let frameId: number | null = null;
+    let pollTimerId: number | null = null;
+    let renderBusy = false;
+    let renderDirty = false;
     let disposed = false;
-    let lastTime = performance.now();
     let isContextLost = false;
+    let lastTime = performance.now();
 
-    const renderFrame = (now: number) => {
-      rafId = null;
-      if (disposed || isContextLost) return;
-
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-
-      let moving = false;
-      if (handleRef.current) {
-        moving = handleRef.current.applyState(explodeRef.current, compareBRef.current, dt);
-      }
-      const controlsMoved = controls.update();
-      renderer.render(scene, camera);
-
-      if (moving || controlsMoved) {
-        if (isSoftwareGl) {
-          // Pace chained frames gently on software WebGL so UI clicks stay responsive
-          if (softwareTimerId === null) {
-            softwareTimerId = window.setTimeout(() => {
-              softwareTimerId = null;
-              if (!disposed && rafId === null) {
-                rafId = window.requestAnimationFrame(renderFrame);
-              }
-            }, 24);
+    const afterDraw = (cb: () => void) => {
+      const gl = renderer.getContext();
+      if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext && gl.fenceSync) {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (disposed || isContextLost) return;
+          const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (state === gl.UNSIGNALED) {
+            pollTimerId = window.setTimeout(poll, 8);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            pollTimerId = window.setTimeout(cb, 40);
           }
-        } else {
-          rafId = window.requestAnimationFrame(renderFrame);
-        }
+        };
+        pollTimerId = window.setTimeout(poll, 8);
+      } else {
+        pollTimerId = window.setTimeout(cb, 40);
       }
     };
 
     const requestRender = () => {
       if (disposed || isContextLost) return;
-      if (rafId === null && softwareTimerId === null) {
-        lastTime = performance.now();
-        rafId = window.requestAnimationFrame(renderFrame);
+      if (renderBusy) {
+        renderDirty = true;
+        return;
       }
+      renderBusy = true;
+      frameId = window.requestAnimationFrame((now) => {
+        frameId = null;
+        if (disposed || isContextLost) {
+          renderBusy = false;
+          return;
+        }
+        renderDirty = false;
+
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        let moving = false;
+        try {
+          if (handleRef.current) {
+            moving = handleRef.current.applyState(explodeRef.current, compareBRef.current, dt);
+          }
+          if (camGoalRef.current) {
+            const goal = camGoalRef.current;
+            if (isSoftwareGl) {
+              camera.position.copy(goal.pos);
+              controls.target.copy(goal.target);
+              camGoalRef.current = null;
+            } else {
+              camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.pos.x, 9, dt);
+              camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.pos.y, 9, dt);
+              camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.pos.z, 9, dt);
+              controls.target.x = THREE.MathUtils.damp(controls.target.x, goal.target.x, 9, dt);
+              controls.target.y = THREE.MathUtils.damp(controls.target.y, goal.target.y, 9, dt);
+              controls.target.z = THREE.MathUtils.damp(controls.target.z, goal.target.z, 9, dt);
+              if (
+                camera.position.distanceTo(goal.pos) < 0.02 &&
+                controls.target.distanceTo(goal.target) < 0.02
+              ) {
+                camera.position.copy(goal.pos);
+                controls.target.copy(goal.target);
+                camGoalRef.current = null;
+              } else {
+                moving = true;
+              }
+            }
+          }
+          const controlsMoved = controls.update();
+          if (controlsMoved) moving = true;
+          renderer.render(scene, camera);
+        } catch (err) {
+          console.error('3D render error:', err);
+          setWebglError('3D scene encountered a rendering error.');
+          renderBusy = false;
+          return;
+        }
+
+        const done = () => {
+          renderBusy = false;
+          if (renderDirty || moving) {
+            requestRender();
+          }
+        };
+
+        if (isSoftwareGl && (renderDirty || moving)) {
+          afterDraw(done);
+        } else {
+          done();
+        }
+      });
     };
 
+    // Cancel camera preset animations immediately when user manually drags/zooms
+    const handleControlStart = () => {
+      camGoalRef.current = null;
+    };
+    controls.addEventListener('start', handleControlStart);
     controls.addEventListener('change', requestRender);
 
     const handleContextLost = (e: Event) => {
@@ -297,16 +383,16 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry || disposed) return;
-      const w = Math.max(100, Math.floor(entry.contentRect.width));
-      const h = Math.max(100, Math.floor(entry.contentRect.height));
+    const syncSize = () => {
+      if (disposed) return;
+      const { w, h } = getSize();
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
       requestRender();
-    });
+    };
+
+    const resizeObserver = new ResizeObserver(syncSize);
     resizeObserver.observe(container);
 
     engineRef.current = {
@@ -319,24 +405,35 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
       requestRender,
     };
 
-    // Build initial scene if diagram is already mounted
-    const initial = buildSceneForDiagram(diagram, maxAnisotropy, isSoftwareGl);
-    if (initial) {
-      handleRef.current = initial;
-      lastKindRef.current = diagram.kind;
-      scene.add(initial.group);
-      camera.position.copy(initial.cameraPos);
-      controls.target.copy(initial.target);
-      controls.update();
-      initial.applyState(explodeRef.current, compareBRef.current, 0.05);
-      renderer.render(scene, camera);
+    // Build initial scene
+    try {
+      const initial = buildSceneForDiagram(diagram, maxAnisotropy, isSoftwareGl);
+      if (initial) {
+        handleRef.current = initial;
+        lastKindRef.current = diagram.kind;
+        scene.add(initial.group);
+        camera.position.copy(initial.cameraPos);
+        controls.target.copy(initial.target);
+        controls.update();
+        initial.applyState(explodeRef.current, compareBRef.current, 10);
+      }
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+    } catch (err) {
+      console.error('3D scene build error:', err);
+      setWebglError('Could not build 3D model for these inputs.');
     }
+
+    // Double-check layout size after first frame paint
+    window.requestAnimationFrame(syncSize);
 
     return () => {
       disposed = true;
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      if (softwareTimerId !== null) window.clearTimeout(softwareTimerId);
+      if (frameId !== null) window.cancelAnimationFrame(frameId);
+      if (pollTimerId !== null) window.clearTimeout(pollTimerId);
       resizeObserver.disconnect();
+      controls.removeEventListener('start', handleControlStart);
       controls.removeEventListener('change', requestRender);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
@@ -353,11 +450,11 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
       }
       engineRef.current = null;
     };
-    // Intentionally initialize renderer once on mount
+    // Initialize renderer once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Rebuild only the scene group when diagram data changes (keep renderer + env intact)
+  // Rebuild only the scene group when diagram data changes (keep renderer + IBL intact)
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
@@ -369,38 +466,61 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
       handleRef.current = null;
     }
 
-    const next = buildSceneForDiagram(diagram, maxAnisotropy, isSoftwareGl);
-    if (!next) return;
+    try {
+      const next = buildSceneForDiagram(diagram, maxAnisotropy, isSoftwareGl);
+      if (!next) return;
 
-    handleRef.current = next;
-    scene.add(next.group);
+      handleRef.current = next;
+      scene.add(next.group);
+      setWebglError(null);
 
-    if (lastKindRef.current !== diagram.kind) {
-      camera.position.copy(next.cameraPos);
-      controls.target.copy(next.target);
-      controls.update();
-      lastKindRef.current = diagram.kind;
-      setExplodePct(0);
-      explodeRef.current = 0;
+      if (lastKindRef.current !== diagram.kind) {
+        camGoalRef.current = null;
+        camera.position.copy(next.cameraPos);
+        controls.target.copy(next.target);
+        controls.update();
+        lastKindRef.current = diagram.kind;
+        setActivePreset('iso');
+        setExplodePct(0);
+        explodeRef.current = 0;
+        next.applyState(0, compareBRef.current, 10);
+      } else {
+        // Live parameter edit on same problem: snap cleanly when software GL or update smoothly
+        next.applyState(explodeRef.current, compareBRef.current, 10);
+      }
+
+      requestRender();
+    } catch (err) {
+      console.error('3D scene rebuild error:', err);
+      setWebglError('Could not update 3D model for these parameter values.');
     }
-
-    next.applyState(explodeRef.current, compareBRef.current, 0.05);
-    requestRender();
   }, [diagram]);
 
-  const handleResetView = () => {
+  const applyCameraPreset = (preset: CamPreset) => {
     const engine = engineRef.current;
     const handle = handleRef.current;
     if (!engine || !handle) return;
-    engine.camera.position.copy(handle.cameraPos);
-    engine.controls.target.copy(handle.target);
-    engine.controls.update();
+    setActivePreset(preset);
+
+    const tgt = handle.target.clone();
+    const dist = handle.cameraPos.distanceTo(handle.target);
+    let pos: THREE.Vector3;
+
+    if (preset === 'iso') {
+      pos = handle.cameraPos.clone();
+    } else if (preset === 'front') {
+      pos = new THREE.Vector3(tgt.x, tgt.y + 0.15, tgt.z + dist * 1.02);
+    } else {
+      pos = new THREE.Vector3(tgt.x, tgt.y + dist * 1.05, tgt.z + 0.45);
+    }
+
+    camGoalRef.current = { pos, target: tgt };
     engine.requestRender();
   };
 
   if (webglError) {
     return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-900">
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-900">
         <p className="font-semibold">{webglError}</p>
         <p className="text-xs text-amber-800 mt-1">Switch to the 2D Diagram tab to inspect the schematic.</p>
       </div>
@@ -408,127 +528,143 @@ export function SoilViewer3D({ diagram, onWebGLUnavailable }: SoilViewer3DProps)
   }
 
   return (
-    <div className="relative w-full h-[340px] sm:h-[380px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100 select-none">
-      {/* Dedicated WebGL Mount Target (empty sibling of HUD overlays) */}
-      <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white flex flex-col">
+      {/* Unobstructed Header Strip OUTSIDE the WebGL canvas */}
+      <div className="px-3.5 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs sm:text-sm font-semibold text-slate-900 font-display leading-tight">
+            {meta.title}
+          </div>
+          <div className="text-[11px] font-mono text-slate-600 leading-tight mt-0.5 truncate">
+            {meta.subtitle}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {meta.legend.map((item) => (
+            <span key={item.label} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+              <span className={`inline-block w-2.5 h-2.5 rounded-xs ${item.swatchClass}`} />
+              {item.label}
+            </span>
+          ))}
+        </div>
+      </div>
 
-      {/* Top-Left Static Title & Legend Caption (no backdrop-blur over WebGL) */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 max-w-[78%] rounded-lg border border-slate-200/90 bg-white/95 px-2.5 py-1.5 shadow-sm">
-        <div className="text-xs font-semibold text-slate-900 font-display leading-tight">
-          {meta.title}
-        </div>
-        <div className="text-[10.5px] font-mono text-slate-600 leading-tight mt-0.5 truncate">
-          {meta.subtitle}
-        </div>
-        {meta.legend.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5">
-            {meta.legend.map((item) => (
-              <span key={item.label} className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-700">
-                <span className={`inline-block w-2.5 h-2.5 rounded-xs ${item.swatchClass}`} />
-                {item.label}
-              </span>
-            ))}
+      {/* Dedicated Unobstructed 3D Viewport */}
+      <div className="relative w-full h-[360px] sm:h-[400px] bg-slate-100 select-none">
+        {/* Empty WebGL mount container */}
+        <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+
+        {/* Context Lost Overlay */}
+        {contextLost && (
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-100/95 text-center p-4">
+            <div className="rounded-lg border border-amber-300 bg-white px-4 py-3 text-xs text-slate-800 shadow-sm">
+              WebGL rendering context paused. Restoring view…
+            </div>
           </div>
         )}
-      </div>
 
-      {/* Top-Right Compact Interaction Hint */}
-      <div className="pointer-events-none hidden sm:block absolute top-2.5 right-2.5 rounded-md border border-slate-200/90 bg-white/95 px-2 py-1 text-[10px] font-medium text-slate-600 shadow-sm">
-        Drag to orbit · Scroll to zoom
-      </div>
+        {/* Collapsible Bottom Control Dock (solid bg-white/95 — zero backdrop-blur) */}
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-[600px] rounded-lg border border-slate-200 bg-white/95 shadow-sm overflow-hidden">
+            {controlsOpen ? (
+              <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                {/* Explode Slider */}
+                <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 min-w-[140px] flex-1">
+                  <span className="whitespace-nowrap shrink-0">Explode</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={explodePct}
+                    onChange={(e) => setExplodePct(Number(e.target.value))}
+                    aria-label="Exploded view separation"
+                    className="w-full h-1.5 accent-blue-700 cursor-pointer"
+                  />
+                  <span className="font-mono tabular-nums text-[10.5px] text-slate-600 w-8 text-right shrink-0">
+                    {explodePct}%
+                  </span>
+                </label>
 
-      {/* Context Lost Notice */}
-      {contextLost && (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-100/95 text-center p-4">
-          <div className="rounded-lg border border-amber-300 bg-white px-4 py-3 text-xs text-slate-800 shadow-sm">
-            WebGL rendering context paused. Restoring view…
-          </div>
-        </div>
-      )}
+                {/* Before / After State Toggle */}
+                {compareState && (
+                  <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setUseCompareB(false)}
+                      className={`px-2 py-0.5 text-[10.5px] font-semibold rounded-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        !useCompareB ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {compareState.labelA}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUseCompareB(true)}
+                      className={`px-2 py-0.5 text-[10.5px] font-semibold rounded-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        useCompareB ? 'bg-sky-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {compareState.labelB}
+                    </button>
+                  </div>
+                )}
 
-      {/* Collapsible Bottom Control Dock (solid bg-white/95 — no backdrop-blur) */}
-      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex justify-center pointer-events-none">
-        <div className="pointer-events-auto w-full max-w-[540px] rounded-lg border border-slate-200 bg-white/95 shadow-sm overflow-hidden">
-          {controlsOpen ? (
-            <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
-              {/* Explode Slider */}
-              <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 min-w-[165px] flex-1">
-                <span className="whitespace-nowrap shrink-0">Explode</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={explodePct}
-                  onChange={(e) => setExplodePct(Number(e.target.value))}
-                  aria-label="Exploded view separation"
-                  className="w-full h-1.5 accent-blue-700 cursor-pointer"
-                />
-                <span className="font-mono tabular-nums text-[10.5px] text-slate-600 w-8 text-right shrink-0">
-                  {explodePct}%
-                </span>
-              </label>
-
-              {/* Optional Before / After State Toggle */}
-              {compareState && (
+                {/* Camera Presets */}
                 <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 shrink-0">
+                  {(['iso', 'front', 'top'] as CamPreset[]).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => applyCameraPreset(preset)}
+                      className={`px-2 py-0.5 text-[10.5px] font-semibold rounded-sm capitalize whitespace-nowrap shrink-0 cursor-pointer ${
+                        activePreset === preset
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setUseCompareB(false)}
-                    className={`px-2 py-0.5 text-[10.5px] font-semibold rounded-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      !useCompareB ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    onClick={() => applyCameraPreset('iso')}
+                    title="Reset Camera"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10.5px] font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    {compareState.labelA}
+                    <RotateCcw className="w-3 h-3" />
+                    Reset
                   </button>
                   <button
                     type="button"
-                    onClick={() => setUseCompareB(true)}
-                    className={`px-2 py-0.5 text-[10.5px] font-semibold rounded-sm whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      useCompareB ? 'bg-sky-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    onClick={() => setControlsOpen(false)}
+                    title="Hide Controls"
+                    className="inline-flex items-center justify-center p-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 cursor-pointer"
                   >
-                    {compareState.labelB}
+                    <ChevronDown className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              )}
-
-              <div className="flex items-center gap-1 shrink-0">
+              </div>
+            ) : (
+              <div className="px-2.5 py-1.5 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  3D Controls · Drag to orbit, scroll to zoom
+                </span>
                 <button
                   type="button"
-                  onClick={handleResetView}
-                  title="Reset Camera"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10.5px] font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => setControlsOpen(true)}
+                  className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-blue-700 hover:text-blue-900 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setControlsOpen(false)}
-                  title="Hide Controls"
-                  className="inline-flex items-center justify-center p-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 cursor-pointer"
-                >
-                  <ChevronDown className="w-3.5 h-3.5" />
+                  Show
+                  <ChevronUp className="w-3.5 h-3.5" />
                 </button>
               </div>
-            </div>
-          ) : (
-            <div className="px-2.5 py-1.5 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                3D Controls
-              </span>
-              <button
-                type="button"
-                onClick={() => setControlsOpen(true)}
-                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-blue-700 hover:text-blue-900 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Show
-                <ChevronUp className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </div>

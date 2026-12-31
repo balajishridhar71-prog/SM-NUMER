@@ -11,7 +11,7 @@ interface BottomControlBarProps {
   onRevealAllSteps: () => void;
   showToonTips: boolean;
   onToggleToonTips: () => void;
-  gammaW: 9.81 | 10;
+  gammaW: number;
   onToggleGammaW: () => void;
   onPrint: () => void;
 }

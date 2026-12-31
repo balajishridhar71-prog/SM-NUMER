@@ -34,10 +34,10 @@ export const PROBLEM_CATALOG: ProblemMeta[] = [
 ];
 
 export const DEFAULT_PROBLEM_PARAMS: Record<ProblemId, ProblemParamsMap> = {
-  'A-Q3': { ratio: 1 },
+  'A-Q3': { ratio: 1, V: 1 },
   'A-Q10': { w: 35, wL: 65, wP: 25 },
   'A-Q11': { gamma: 19.62, w: 15, G: 2.65 },
-  'A-Q18': { Md: 30, Vd: 15, G: 2.65 },
+  'A-Q18': { Md: 30, Vd: 15, G: 2.65, rhoW: 1.0 },
   'A-Q20': { wLA: 44, wPA: 29, wA: 30, wLB: 55, wPB: 35, wB: 50 },
   'B-Q2(ii)': { dMm: 50, hMm: 100, w: 15, na: 20, G: 2.69 },
   'B-Q3': { gamma: 16.5, w1: 11, w2: 15, G: 2.7 },
@@ -47,7 +47,7 @@ export const DEFAULT_PROBLEM_PARAMS: Record<ProblemId, ProblemParamsMap> = {
   'B-Q9': { G: 2.67, gammaDMax: 17.8, omc: 15 },
   'B-Q10(i)': { V: 1, Wwet: 17.75, Wdry: 15.08, G: 2.7 },
   'B-Q11': { WwetN: 22.9, Vcc: 1150, WdryN: 20.35, G: 2.65 },
-  'B-Q12(ii)': { w: 15, rho: 1.9, G: 2.7 },
+  'B-Q12(ii)': { w: 15, rho: 1.9, G: 2.7, rhoW: 1.0 },
   'B-Q14(i)': { w: 18, gamma: 20, G: 2.68 },
   'C-Q1': { w: 17.5, e: 0.87, G: 2.69, V: 10 },
   'C-Q2': {
@@ -61,7 +61,7 @@ export const DEFAULT_PROBLEM_PARAMS: Record<ProblemId, ProblemParamsMap> = {
     rPan: 31,
   },
   'C-Q3': { G: 2.7, eb: 0.65, wb: 15, Ve: 8000, gammaDe: 18, we: 18 },
-  'C-Q4': { mClay: 690, mCoated: 697.5, vDisp: 355, w: 18, G: 2.7, Gwax: 0.89 },
+  'C-Q4': { mClay: 690, mCoated: 697.5, vDisp: 355, w: 18, G: 2.7, Gwax: 0.89, rhoW: 1.0 },
 };
 
 export function fmt(n: number, dec = 2): string {

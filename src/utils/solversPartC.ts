@@ -272,7 +272,7 @@ export function solveUnit1Problem(
           },
           {
             id: 'step-4', partLabel: 'Step 4', shortTitle: 'Classification', heading: 'Final IS 1498 Soil Classification', theme: 'orange',
-            formulaTokens: [txt(`Fines = ${fmt(finesPct, 1)}%  ·  Sand = ${fmt(100 - gravelPct - finesPct, 1)}%  ⇒  `), v(classification, 'Cu')],
+            formulaTokens: [txt('Fines < 5%: SW/SP  |  5–12%: Dual Symbol  |  > 12%: SM/SC')],
             legend: [{ symbol: 'SW–SM', name: 'Well-graded sand with silt (dual symbol for 5–12% fines)', unit: '—', colorKey: 'Cu' }],
             calculationLines: [
               { label: 'Decision', tokens: [txt(`Predominantly Sand (${fmt(100 - finesPct, 1)}%), ${isWellGraded ? 'well-graded' : 'poorly-graded'} with ${fmt(finesPct, 1)}% fines →`), v(classification, 'Cu')] },
@@ -407,13 +407,14 @@ export function solveUnit1Problem(
       const wPct = Math.max(0, p.w ?? 18);
       const G = Math.max(0.5, p.G ?? 2.7);
       const Gwax = Math.max(0.3, p.Gwax ?? 0.89);
+      const rhoW = Math.max(0.5, p.rhoW ?? 1.0);
       const w = wPct / 100;
       const mWax = mCoated - mClay;
-      const vWax = mWax / Gwax;
+      const vWax = mWax / (Gwax * rhoW);
       const vSoil = Math.max(1, vDisp - vWax);
       const rho = mClay / vSoil;
       const rhoD = rho / (1 + w);
-      const e = G / rhoD - 1;
+      const e = (G * rhoW) / rhoD - 1;
       const Sr = (w * G) / e;
       return {
         meta: metaOf(id),
@@ -426,6 +427,7 @@ export function solveUnit1Problem(
           { key: 'w', label: 'Water Content w', unit: '%', step: 1, min: 0, max: 60 },
           { key: 'G', label: 'Soil G', step: 0.01, min: 2, max: 3.2 },
           { key: 'Gwax', label: 'Wax Gwax', step: 0.01, min: 0.7, max: 1.1 },
+          { key: 'rhoW', label: 'Water Density ρw', unit: 'g/cc', step: 0.01, min: 0.9, max: 1.1, presets: [1.0, 0.998] },
         ],
         flowchartNodes: [
           { id: 'fn-given', targetSectionId: 'section-given', title: 'Given Data', subtitle: 'Wax & Immersion', theme: 'teal' },

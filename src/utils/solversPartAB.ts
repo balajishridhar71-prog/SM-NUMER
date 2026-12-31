@@ -19,20 +19,22 @@ export function solvePartAB(id: ProblemId, p: ProblemParamsMap, gammaW: number):
     /* ───────────────────── PART A — Q3 ───────────────────── */
     case 'A-Q3': {
       const ratio = Math.max(0.05, p.ratio ?? 1); // Vv / Vs
+      const Vtotal = Math.max(0.1, p.V ?? 1);
       const e = ratio;
       const n = e / (1 + e);
       const nPct = n * 100;
-      const vs = 1 / (1 + e);
-      const vv = 1 - vs;
+      const vs = Vtotal / (1 + e);
+      const vv = Vtotal - vs;
       return {
         meta: metaOf(id),
         title: 'Void Ratio & Porosity when Vv = Vs',
         questionStatement:
           ratio === 1
-            ? 'In a given soil sample, the volume of voids equals the volume of solids (Vv = Vs). Find the void ratio (e) and porosity (n).'
-            : `In a given soil sample, the volume of voids is ${fmtClean(ratio, 2)} times the volume of solids (Vv = ${fmtClean(ratio, 2)}·Vs). Find the void ratio (e) and porosity (n).`,
+            ? `In a given soil sample (V = ${fmtClean(Vtotal, 2)} m³), the volume of voids equals the volume of solids (Vv = Vs). Find the void ratio (e) and porosity (n).`
+            : `In a given soil sample (V = ${fmtClean(Vtotal, 2)} m³), the volume of voids is ${fmtClean(ratio, 2)} times the volume of solids (Vv = ${fmtClean(ratio, 2)}·Vs). Find the void ratio (e) and porosity (n).`,
         customFields: [
           { key: 'ratio', label: 'Void-to-Solid Ratio (Vv / Vs)', step: 0.1, min: 0.1, max: 5, presets: [0.5, 1, 1.5] },
+          { key: 'V', label: 'Reference Total Volume V', unit: 'm³', step: 0.5, min: 0.5, max: 20, presets: [1, 2, 5] },
         ],
         flowchartNodes: [
           { id: 'fn-given', targetSectionId: 'section-given', title: 'Given Data', subtitle: `Vv = ${fmtClean(ratio, 2)}·Vs`, theme: 'teal' },
@@ -93,9 +95,9 @@ export function solvePartAB(id: ProblemId, p: ProblemParamsMap, gammaW: number):
         ],
         diagram: {
           kind: 'phase',
-          title: 'Equal-Volume Phase Block (V = 1.0 m³)',
+          title: `Equal-Volume Phase Block (V = ${fmtClean(Vtotal, 2)} m³)`,
           subtitle: `Vs = ${fmt(vs, 3)} m³ · Vv = ${fmt(vv, 3)} m³`,
-          totalVolume: 1,
+          totalVolume: Vtotal,
           volumeUnit: 'm³',
           vs,
           vw: 0,
@@ -368,7 +370,7 @@ export function solvePartAB(id: ProblemId, p: ProblemParamsMap, gammaW: number):
       const Md = Math.max(0.1, p.Md ?? 30);
       const Vd = Math.max(0.1, p.Vd ?? 15);
       const G = Math.max(0.5, p.G ?? 2.65);
-      const rhoW = 1.0; // g/cc
+      const rhoW = Math.max(0.5, p.rhoW ?? 1.0); // g/cc
       const rhoD = Md / Vd;
       const ws = (Vd * rhoW / Md - 1 / G) * 100;
       const vs = Md / (G * rhoW);
@@ -381,6 +383,7 @@ export function solvePartAB(id: ProblemId, p: ProblemParamsMap, gammaW: number):
           { key: 'Md', label: 'Dry Clay Mass Md', unit: 'g', step: 1, min: 5, max: 200 },
           { key: 'Vd', label: 'Dry Pat Volume Vd', unit: 'cc', step: 0.5, min: 2, max: 150 },
           { key: 'G', label: 'Specific Gravity G', step: 0.01, min: 2, max: 3.2 },
+          { key: 'rhoW', label: 'Water Density ρw', unit: 'g/cc', step: 0.01, min: 0.9, max: 1.1, presets: [1.0, 0.998] },
         ],
         flowchartNodes: [
           { id: 'fn-given', targetSectionId: 'section-given', title: 'Given Data', subtitle: 'Md, Vd, G, ρw', theme: 'teal' },
@@ -1272,7 +1275,7 @@ export function solvePartAB(id: ProblemId, p: ProblemParamsMap, gammaW: number):
             shortTitle: 'Dual Symbol',
             heading: 'Assign Fines Suffix & Final IS 1498 Symbol',
             theme: 'purple',
-            formulaTokens: [txt('5% ≤ Fines ≤ 12%  ⇒  Dual Symbol ('), v(primarySym, 'Cu'), txt('–'), v(`${isSand ? 'S' : 'G'}${fineSuffix}`, 'IP'), txt(')')],
+            formulaTokens: [txt('5% ≤ Fines ≤ 12%  ⇒  Dual Symbol  |  '), v('I', 'IP', 'P'), txt('< 4% → M , > 7% → C')],
             legend: [
               { symbol: 'I', symbolSub: 'P', name: 'IP < 4% → M (silty), IP > 7% → C (clayey)', unit: '%', colorKey: 'IP' },
             ],
@@ -1673,7 +1676,7 @@ export function solvePartAB(id: ProblemId, p: ProblemParamsMap, gammaW: number):
       const rho = Math.max(0.5, p.rho ?? 1.9);
       const G = Math.max(0.5, p.G ?? 2.7);
       const w = wPct / 100;
-      const rhoW = 1.0;
+      const rhoW = Math.max(0.5, p.rhoW ?? 1.0);
       const rhoD = rho / (1 + w);
       const e = (G * rhoW) / rhoD - 1;
       const Sr = (w * G) / e;
@@ -1688,6 +1691,7 @@ export function solvePartAB(id: ProblemId, p: ProblemParamsMap, gammaW: number):
           { key: 'w', label: 'Water Content w', unit: '%', step: 1, min: 0, max: 70 },
           { key: 'rho', label: 'Bulk Density ρ', unit: 'g/cc', step: 0.05, min: 1, max: 2.5 },
           { key: 'G', label: 'Specific Gravity G', step: 0.01, min: 2, max: 3.2 },
+          { key: 'rhoW', label: 'Water Density ρw', unit: 'g/cc', step: 0.01, min: 0.9, max: 1.1, presets: [1.0, 0.998] },
         ],
         flowchartNodes: [
           { id: 'fn-given', targetSectionId: 'section-given', title: 'Given Data', subtitle: 'w, ρ (g/cc), G', theme: 'teal' },
